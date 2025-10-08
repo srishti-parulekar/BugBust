@@ -14,8 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -63,8 +62,8 @@ public class QuestionService {
         Question question = questionRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Question not found"));
 
-        // Increment view count
-        question.setViewCount(question.getViewCount() + 1);
+        // Increment view count safely
+        question.setViewCount(Optional.ofNullable(question.getViewCount()).orElse(0) + 1);
         questionRepository.save(question);
 
         return mapToDetailResponse(question, currentUser);
@@ -72,22 +71,22 @@ public class QuestionService {
 
     public Page<QuestionResponse> getAllQuestions(Pageable pageable) {
         return questionRepository.findAllByOrderByCreatedAtDesc(pageable)
-                .map(this::mapToResponse);
+                .map(this::mapToResponseSafe);
     }
 
     public Page<QuestionResponse> getQuestionsByTag(String tagName, Pageable pageable) {
         return questionRepository.findByTagName(tagName, pageable)
-                .map(this::mapToResponse);
+                .map(this::mapToResponseSafe);
     }
 
     public Page<QuestionResponse> searchQuestions(String keyword, Pageable pageable) {
         return questionRepository.searchQuestions(keyword, pageable)
-                .map(this::mapToResponse);
+                .map(this::mapToResponseSafe);
     }
 
     public Page<QuestionResponse> getQuestionsByUser(Long userId, Pageable pageable) {
         return questionRepository.findByAuthorIdOrderByCreatedAtDesc(userId, pageable)
-                .map(this::mapToResponse);
+                .map(this::mapToResponseSafe);
     }
 
     @Transactional
@@ -132,23 +131,32 @@ public class QuestionService {
         questionRepository.save(question);
     }
 
-    private QuestionResponse mapToResponse(Question question) {
+    /**
+     * Safe mapper to avoid ConcurrentModificationException
+     */
+    private QuestionResponse mapToResponseSafe(Question question) {
+        // Defensive copies for lazy collections
+        Set<Tag> tagsCopy = new HashSet<>(Optional.ofNullable(question.getTags()).orElse(Collections.emptySet()));
+        int answersCount = Optional.ofNullable(question.getAnswers()).map(Collection::size).orElse(0);
+
         return QuestionResponse.builder()
                 .id(question.getId())
                 .title(question.getTitle())
                 .description(question.getDescription())
                 .codeSnippet(question.getCodeSnippet())
                 .author(userService.getUserSummary(question.getAuthor()))
-                .tags(question.getTags().stream()
-                        .map(this::mapToTagDTO)
-                        .collect(Collectors.toSet()))
+                .tags(tagsCopy.stream().map(this::mapToTagDTO).collect(Collectors.toSet()))
                 .totalVotes(question.getTotalVotes())
-                .answerCount(question.getAnswers().size())
+                .answerCount(answersCount)
                 .viewCount(question.getViewCount())
                 .resolved(question.getResolved())
                 .createdAt(question.getCreatedAt())
                 .updatedAt(question.getUpdatedAt())
                 .build();
+    }
+
+    private QuestionResponse mapToResponse(Question question) {
+        return mapToResponseSafe(question);
     }
 
     private QuestionDetailResponse mapToDetailResponse(Question question, User currentUser) {
@@ -160,16 +168,16 @@ public class QuestionService {
                     .orElse(null);
         }
 
+        Set<Tag> tagsCopy = new HashSet<>(Optional.ofNullable(question.getTags()).orElse(Collections.emptySet()));
+
         return QuestionDetailResponse.builder()
                 .id(question.getId())
                 .title(question.getTitle())
                 .description(question.getDescription())
                 .codeSnippet(question.getCodeSnippet())
                 .author(userService.getUserSummary(question.getAuthor()))
-                .tags(question.getTags().stream()
-                        .map(this::mapToTagDTO)
-                        .collect(Collectors.toSet()))
-                .answers(null) // Will be set by controller if needed
+                .tags(tagsCopy.stream().map(this::mapToTagDTO).collect(Collectors.toSet()))
+                .answers(null) // set in controller
                 .totalVotes(question.getTotalVotes())
                 .viewCount(question.getViewCount())
                 .resolved(question.getResolved())
