@@ -13,9 +13,12 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                .csrf().disable()
+                .csrf().disable() // disable CSRF for Postman testing
                 .authorizeHttpRequests()
-                .anyRequest().permitAll();
+                .requestMatchers("/api/auth/register", "/api/auth/login").permitAll() // allow these
+                .anyRequest().authenticated() // all other endpoints require auth
+                .and()
+                .httpBasic(); // optional: you can use JWT filter if you have one
 
 
         return http.build();
