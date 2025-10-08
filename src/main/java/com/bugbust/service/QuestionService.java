@@ -59,7 +59,7 @@ public class QuestionService {
 
     @Transactional
     public QuestionDetailResponse getQuestionById(Long id, User currentUser) {
-        Question question = questionRepository.findById(id)
+        Question question = questionRepository.findByIdWithDetails(id)
                 .orElseThrow(() -> new RuntimeException("Question not found"));
 
         // Increment view count safely
@@ -134,31 +134,6 @@ public class QuestionService {
     /**
      * Safe mapper to avoid ConcurrentModificationException
      */
-    private QuestionResponse mapToResponseSafe(Question question) {
-        // Defensive copies for lazy collections
-        Set<Tag> tagsCopy = new HashSet<>(Optional.ofNullable(question.getTags()).orElse(Collections.emptySet()));
-        int answersCount = Optional.ofNullable(question.getAnswers()).map(Collection::size).orElse(0);
-
-        return QuestionResponse.builder()
-                .id(question.getId())
-                .title(question.getTitle())
-                .description(question.getDescription())
-                .codeSnippet(question.getCodeSnippet())
-                .author(userService.getUserSummary(question.getAuthor()))
-                .tags(tagsCopy.stream().map(this::mapToTagDTO).collect(Collectors.toSet()))
-                .totalVotes(question.getTotalVotes())
-                .answerCount(answersCount)
-                .viewCount(question.getViewCount())
-                .resolved(question.getResolved())
-                .createdAt(question.getCreatedAt())
-                .updatedAt(question.getUpdatedAt())
-                .build();
-    }
-
-    private QuestionResponse mapToResponse(Question question) {
-        return mapToResponseSafe(question);
-    }
-
     private QuestionDetailResponse mapToDetailResponse(Question question, User currentUser) {
         String userVote = null;
         if (currentUser != null) {
@@ -168,7 +143,34 @@ public class QuestionService {
                     .orElse(null);
         }
 
-        Set<Tag> tagsCopy = new HashSet<>(Optional.ofNullable(question.getTags()).orElse(Collections.emptySet()));
+        // Calculate votes safely without accessing the collection
+        int totalVotes = 0;
+        try {
+            if (question.getVotes() != null) {
+                totalVotes = question.getVotes().stream()
+                        .mapToInt(vote -> "UP".equals(vote.getVoteType()) ? 1 : -1)
+                        .sum();
+            }
+        } catch (Exception e) {
+            totalVotes = 0;
+        }
+
+        // Safely copy tags - convert to list first to avoid ConcurrentModificationException
+        Set<TagDTO> tagDTOs = new HashSet<>();
+
+        try {
+            if (question.getTags() != null) {
+                // Create a snapshot of the collection to avoid concurrent modification
+                List<Tag> tagsList = new ArrayList<>(question.getTags());
+                tagDTOs = tagsList.stream()
+                        .map(this::mapToTagDTO)
+                        .collect(Collectors.toSet());
+            }
+
+        } catch (Exception e) {
+
+            tagDTOs = new HashSet<>();
+        }
 
         return QuestionDetailResponse.builder()
                 .id(question.getId())
@@ -176,9 +178,9 @@ public class QuestionService {
                 .description(question.getDescription())
                 .codeSnippet(question.getCodeSnippet())
                 .author(userService.getUserSummary(question.getAuthor()))
-                .tags(tagsCopy.stream().map(this::mapToTagDTO).collect(Collectors.toSet()))
-                .answers(null) // set in controller
-                .totalVotes(question.getTotalVotes())
+                .tags(tagDTOs)
+                .answers(null)
+                .totalVotes(totalVotes)
                 .viewCount(question.getViewCount())
                 .resolved(question.getResolved())
                 .userVote(userVote)
@@ -186,6 +188,66 @@ public class QuestionService {
                 .updatedAt(question.getUpdatedAt())
                 .build();
     }
+    private QuestionResponse mapToResponse(Question question) {
+        return mapToResponseSafe(question);
+    }
+
+
+    private QuestionResponse mapToResponseSafe(Question question) {
+        // Calculate answers count safely
+        int answersCount = 0;
+        try {
+            if (question.getAnswers() != null) {
+                answersCount = question.getAnswers().size();
+            }
+        } catch (Exception e) {
+            answersCount = 0;
+        }
+
+        // Calculate votes safely
+        int totalVotes = 0;
+        try {
+            if (question.getVotes() != null) {
+                totalVotes = question.getVotes().stream()
+                        .mapToInt(vote -> "UP".equals(vote.getVoteType()) ? 1 : -1)
+                        .sum();
+            }
+        } catch (Exception e) {
+            totalVotes = 0;
+        }
+
+        // Safely copy tags
+        Set<TagDTO> tagDTOs = new HashSet<>();
+        try {
+            if (question.getTags() != null) {
+                List<Tag> tagsList = new ArrayList<>(question.getTags());
+                tagDTOs = tagsList.stream()
+                        .map(this::mapToTagDTO)
+                        .collect(Collectors.toSet());
+            }
+        } catch (Exception e) {
+            tagDTOs = new HashSet<>();
+        }
+
+        return QuestionResponse.builder()
+                .id(question.getId())
+                .title(question.getTitle())
+                .description(question.getDescription())
+                .codeSnippet(question.getCodeSnippet())
+                .author(userService.getUserSummary(question.getAuthor()))
+                .tags(tagDTOs)
+                .totalVotes(totalVotes)
+                .answerCount(answersCount)
+                .viewCount(question.getViewCount())
+                .resolved(question.getResolved())
+                .createdAt(question.getCreatedAt())
+                .updatedAt(question.getUpdatedAt())
+                .build();
+    }
+
+
+
+
 
     private TagDTO mapToTagDTO(Tag tag) {
         return TagDTO.builder()
