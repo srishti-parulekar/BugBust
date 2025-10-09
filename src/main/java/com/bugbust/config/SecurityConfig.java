@@ -26,14 +26,15 @@ public class SecurityConfig {
                 .and()
                 .authorizeHttpRequests()
                 // Public endpoints
-                .requestMatchers("/api/auth/**").permitAll()
-                .requestMatchers("/api/questions").permitAll()
-                .requestMatchers("/api/questions/**").permitAll()
-                .requestMatchers("/api/tags/**").permitAll()
-                // Protected endpoints
-                .requestMatchers("/api/answers/**").authenticated()
-                .requestMatchers("/api/votes/**").authenticated()
-                .anyRequest().authenticated()
+//                .requestMatchers("/api/auth/**").permitAll()
+//                .requestMatchers("/api/questions").permitAll()
+//                .requestMatchers("/api/questions/**").permitAll()
+//                .requestMatchers("/api/tags/**").permitAll()
+//                // Protected endpoints
+//                .requestMatchers("/api/answers/**").authenticated()
+//                .requestMatchers("/api/votes/**").authenticated()
+//                .anyRequest().authenticated()
+                .anyRequest().permitAll()
                 .and()
                 .addFilterBefore(authenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
