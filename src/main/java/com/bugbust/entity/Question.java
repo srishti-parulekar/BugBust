@@ -72,6 +72,7 @@ public class Question {
     private LocalDateTime updatedAt;
 
     // Helper method to calculate total votes
+    @Transient
     public int getTotalVotes() {
         return votes.stream()
                 .mapToInt(vote -> vote.getVoteType().equals("UP") ? 1 : -1)

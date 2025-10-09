@@ -36,17 +36,18 @@ public class QuestionController {
         Pageable pageable = PageRequest.of(page, size);
         return ResponseEntity.ok(questionService.getAllQuestions(pageable));
     }
-
+    
     @GetMapping("/{id}")
     public ResponseEntity<QuestionDetailResponse> getQuestionById(
             @PathVariable Long id,
             @RequestAttribute(value = "currentUser", required = false) User currentUser) {
-        QuestionDetailResponse response = questionService.getQuestionById(id, currentUser);
-
-        // Add answers to the response
-        response.setAnswers(answerService.getAnswersByQuestion(id, currentUser));
-
-        return ResponseEntity.ok(response);
+        try {
+            QuestionDetailResponse response = questionService.getQuestionById(id, currentUser);
+            response.setAnswers(answerService.getAnswersByQuestion(id, currentUser));
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            throw e;
+        }
     }
 
     @GetMapping("/search")
