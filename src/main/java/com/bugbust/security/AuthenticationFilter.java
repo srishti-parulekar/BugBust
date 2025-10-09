@@ -7,34 +7,67 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Collections;
 
 @Component
 @RequiredArgsConstructor
 public class AuthenticationFilter extends OncePerRequestFilter {
 
     private final UserRepository userRepository;
+    private final JwtUtil jwtUtil;
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        // Skip filter for auth endpoints
+        return path.startsWith("/api/auth/");
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
 
-        String authHeader = request.getHeader("Authorization");
+        try {
+            String authHeader = request.getHeader("Authorization");
 
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7);
+            if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                String token = authHeader.substring(7);
 
-            // For now, we're using username as token (replace with JWT later)
-            // Token format: "Bearer username"
-            User user = userRepository.findByUsername(token).orElse(null);
+                try {
+                    String username = jwtUtil.extractUsername(token);
 
-            if (user != null) {
-                request.setAttribute("currentUser", user);
+                    if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+                        User user = userRepository.findByUsername(username).orElse(null);
+
+                        if (user != null && jwtUtil.validateToken(token, username)) {
+                            UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
+                                    user,
+                                    null,
+                                    Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + user.getRole()))
+                            );
+                            authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                            SecurityContextHolder.getContext().setAuthentication(authToken);
+
+                            // Also set as request attribute for convenience
+                            request.setAttribute("currentUser", user);
+                        }
+                    }
+                } catch (Exception e) {
+                    // Log the exception but don't block the request
+                    logger.error("JWT validation failed: " + e.getMessage());
+                }
             }
+        } catch (Exception e) {
+            logger.error("Error in authentication filter: " + e.getMessage());
         }
 
         filterChain.doFilter(request, response);

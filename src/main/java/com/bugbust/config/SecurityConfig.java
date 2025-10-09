@@ -20,22 +20,20 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                .csrf().disable()
-                .sessionManagement()
-                .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-                .and()
-                .authorizeHttpRequests()
-                // Public endpoints
-//                .requestMatchers("/api/auth/**").permitAll()
-//                .requestMatchers("/api/questions").permitAll()
-//                .requestMatchers("/api/questions/**").permitAll()
-//                .requestMatchers("/api/tags/**").permitAll()
-//                // Protected endpoints
-//                .requestMatchers("/api/answers/**").authenticated()
-//                .requestMatchers("/api/votes/**").authenticated()
-//                .anyRequest().authenticated()
-                .anyRequest().permitAll()
-                .and()
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                )
+                .authorizeHttpRequests(auth -> auth
+                        // Public endpoints - must be first
+                        .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/api/questions", "/api/questions/**").permitAll()
+                        .requestMatchers("/api/tags/**").permitAll()
+                        // Protected endpoints
+                        .requestMatchers("/api/answers/**").authenticated()
+                        .requestMatchers("/api/votes/**").authenticated()
+                        .anyRequest().authenticated()
+                )
                 .addFilterBefore(authenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
