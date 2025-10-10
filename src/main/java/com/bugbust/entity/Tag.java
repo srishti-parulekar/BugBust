@@ -1,20 +1,18 @@
 package com.bugbust.entity;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.util.HashSet;
 import java.util.Set;
 
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
 @Entity
 @Table(name = "tags")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class Tag {
 
     @Id
@@ -24,14 +22,37 @@ public class Tag {
     @Column(unique = true, nullable = false)
     private String name;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(length = 500)
     private String description;
 
-    @ManyToMany(mappedBy = "tags")
-    @Builder.Default
-    private Set<Question> questions = new HashSet<>();
-
-    @Column(nullable = false)
-    @Builder.Default
+    @Column(name = "use_count")
     private Integer useCount = 0;
+
+    // fetch = LAZY and DO NOT initialize this in builder
+    // This prevents Hibernate from loading questions when you don't need them
+    @ManyToMany(mappedBy = "tags", fetch = FetchType.LAZY)
+    private Set<Question> questions;
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Tag)) return false;
+        Tag tag = (Tag) o;
+        return name != null && name.equals(tag.getName());
+    }
+
+    @Override
+    public int hashCode() {
+        return getClass().hashCode();
+    }
+
+    // IMPORTANT: Don't include questions in toString to avoid lazy loading
+    @Override
+    public String toString() {
+        return "Tag{" +
+                "id=" + id +
+                ", name='" + name + '\'' +
+                ", useCount=" + useCount +
+                '}';
+    }
 }
